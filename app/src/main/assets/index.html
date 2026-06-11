@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>AI 生图生视频</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:10px;color:#fff}
+.header{text-align:center;padding:14px 0}
+.header h1{font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.3)}
+.header .api-bar{background:rgba(255,255,255,.15);backdrop-filter:blur(10px);border-radius:12px;padding:10px;margin-top:10px;display:flex;gap:6px}
+.header .api-bar input{flex:1;background:rgba(255,255,255,.9);border:none;border-radius:8px;padding:8px 12px;font-size:13px;color:#333;outline:none}
+.header .api-bar button{background:#fff;color:#667eea;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.card{background:rgba(255,255,255,.15);backdrop-filter:blur(10px);border-radius:14px;padding:14px;cursor:pointer;transition:transform .2s}
+.card:active{transform:scale(.96)}
+.card .icon{font-size:28px;margin-bottom:6px}
+.card .title{font-size:14px;font-weight:600}
+.card .desc{font-size:11px;opacity:.7;margin-top:2px}
+.modal{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:100;align-items:flex-end;justify-content:center}
+.modal.active{display:flex}
+.modal-content{background:#fff;border-radius:20px 20px 0 0;width:100%;max-width:420px;max-height:90vh;overflow-y:auto;padding:20px;color:#333}
+.modal-content h2{font-size:18px;margin-bottom:14px;color:#667eea}
+.modal-content label{font-size:13px;font-weight:600;color:#555;display:block;margin-bottom:4px;margin-top:10px}
+.modal-content input,.modal-content textarea,.modal-content select{width:100%;padding:10px;border:2px solid #e0e0e0;border-radius:10px;font-size:14px;outline:none;transition:border .2s}
+.modal-content input:focus,.modal-content textarea:focus{border-color:#667eea}
+.modal-content textarea{min-height:80px;resize:vertical}
+.btn-primary{width:100%;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;border:none;border-radius:12px;padding:14px;font-size:16px;font-weight:600;cursor:pointer;margin-top:14px;transition:opacity .2s}
+.btn-primary:active{opacity:.8}
+.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.result-area{margin-top:14px;border-radius:12px;overflow:hidden;background:#f5f5f5}
+.result-area img,.result-area video{width:100%;border-radius:12px}
+.progress-bar{width:100%;height:6px;background:#e0e0e0;border-radius:3px;margin-top:10px;overflow:hidden}
+.progress-bar .fill{height:100%;background:linear-gradient(90deg,#667eea,#764ba2);border-radius:3px;transition:width .3s}
+.loading{text-align:center;padding:20px;color:#999;font-size:13px}
+.status-msg{padding:8px 12px;border-radius:8px;margin-top:10px;font-size:12px}
+.status-msg.success{background:#d4edda;color:#155724}
+.status-msg.error{background:#f8d7da;color:#721c24}
+.btn-back{background:#f0f0f0;color:#666;border:none;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer;margin-bottom:12px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🎨 AI 生图生视频</h1>
+  <p style="font-size:12px;opacity:.7;margin-top:4px">Powered by Agnes AI</p>
+  <div class="api-bar">
+    <input type="password" id="apiKeyInput" placeholder="输入 Agnes API Key..." oninput="saveApiKey(this.value)">
+    <button onclick="window.showApiKeyDialog && window.showApiKeyDialog()">🔑</button>
+  </div>
+</div>
+
+<div class="grid" id="homeGrid">
+  <div class="card" onclick="openModal('imgGen')">
+    <div class="icon">🖼️</div>
+    <div class="title">文字生图</div>
+    <div class="desc">输入描述生成图片</div>
+  </div>
+  <div class="card" onclick="openModal('imgEdit')">
+    <div class="icon">🎨</div>
+    <div class="title">图生图</div>
+    <div class="desc">修改已有图片</div>
+  </div>
+  <div class="card" onclick="openModal('vidGenCam')">
+    <div class="icon">🎬</div>
+    <div class="title">图生视频</div>
+    <div class="desc">图片生成短视频</div>
+  </div>
+  <div class="card" onclick="openModal('vidGenText')">
+    <div class="icon">📹</div>
+    <div class="title">文生视频</div>
+    <div class="desc">文字生成视频</div>
+  </div>
+  <div class="card" onclick="openModal('vidGenPhoto')">
+    <div class="icon">🎥</div>
+    <div class="title">多图生视频</div>
+    <div class="desc">多图片生成视频</div>
+  </div>
+  <div class="card" onclick="openModal('vidGenFrame')">
+    <div class="icon">🖼️➡️🎬</div>
+    <div class="title">首尾帧</div>
+    <div class="desc">首尾帧生成视频</div>
+  </div>
+  <div class="card" onclick="openModal('videoGen')">
+    <div class="icon">🎞️</div>
+    <div class="title">纯文生视频</div>
+    <div class="desc">直接用文字生成视频</div>
+  </div>
+</div>
+
+<!-- 文字生图 -->
+<div class="modal" id="modal-imgGen">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('imgGen')">← 返回</button>
+    <h2>🖼️ 文字生图</h2>
+    <label>提示词</label>
+    <textarea id="img-prompt" placeholder="描述你想要的图片..."></textarea>
+    <label>模型</label>
+    <select id="img-model">
+      <option value="gpt-image-2">GPT Image 2</option>
+      <option value="flux">FLUX</option>
+      <option value="dall-e-3">DALL-E 3</option>
+      <option value="ideogram-v2">Ideogram v2</option>
+      <option value="wan-2.1">Wan 2.1</option>
+      <option value="kling-v1.6">Kling v1.6</option>
+      <option value="hunyuan-v1.3">Hunyuan v1.3</option>
+      <option value="stable-image-ultra">Stable Image Ultra</option>
+      <option value="seedream-4.0">Seedream 4.0</option>
+      <option value="wan-2.1-t2i">Wan 2.1 T2I</option>
+    </select>
+    <label>比例</label>
+    <select id="img-aspect">
+      <option value="auto">自动</option>
+      <option value="1024x1024">1:1 方形</option>
+      <option value="1024x1536">2:3 竖屏</option>
+      <option value="1536x1024">3:2 横屏</option>
+      <option value="1536x1536">1:1 高清</option>
+    </select>
+    <button class="btn-primary" id="imgGenBtn" onclick="doText2Image()">生成图片</button>
+    <div id="imgGen-status"></div>
+    <div id="imgGen-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 图生图 -->
+<div class="modal" id="modal-imgEdit">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('imgEdit')">← 返回</button>
+    <h2>🎨 图生图</h2>
+    <label>选择图片</label>
+    <input type="file" id="imgEdit-file" accept="image/*" onchange="previewImage(this,'imgEdit-preview')">
+    <div id="imgEdit-preview" style="margin:10px 0"></div>
+    <label>提示词</label>
+    <textarea id="imgEdit-prompt" placeholder="描述你想要如何修改图片..."></textarea>
+    <label>模型</label>
+    <select id="imgEdit-model">
+      <option value="gpt-image-2">GPT Image 2</option>
+      <option value="flux">FLUX</option>
+      <option value="dall-e-3">DALL-E 3</option>
+    </select>
+    <button class="btn-primary" id="imgEditBtn" onclick="doImageEdit()">生成</button>
+    <div id="imgEdit-status"></div>
+    <div id="imgEdit-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 图生视频(摄像头) -->
+<div class="modal" id="modal-vidGenCam">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('vidGenCam')">← 返回</button>
+    <h2>🎬 图生视频</h2>
+    <label>选择图片</label>
+    <input type="file" id="vidGenCam-file" accept="image/*" onchange="previewImage(this,'vidGenCam-preview')">
+    <div id="vidGenCam-preview" style="margin:10px 0"></div>
+    <label>提示词</label>
+    <textarea id="vidGenCam-prompt" placeholder="描述视频内容..."></textarea>
+    <label>时长(秒)</label>
+    <select id="vidGenCam-dur">
+      <option value="5">5秒</option>
+      <option value="10">10秒</option>
+      <option value="15">15秒</option>
+    </select>
+    <label>模型</label>
+    <select id="vidGenCam-model">
+      <option value="gpt-4o-mini">GPT-4o Mini</option>
+      <option value="gpt-4o">GPT-4o</option>
+      <option value="sora">Sora</option>
+      <option value="kling-v1.5">Kling v1.5</option>
+      <option value="wan-2.1">Wan 2.1</option>
+      <option value="hunyuan-v1.1">Hunyuan v1.1</option>
+    </select>
+    <button class="btn-primary" id="vidGenCamBtn" onclick="doImage2Vid()">生成视频</button>
+    <div id="vidGenCam-status"></div>
+    <div id="vidGenCam-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 图生视频(相册) -->
+<div class="modal" id="modal-vidGenPhoto">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('vidGenPhoto')">← 返回</button>
+    <h2>🎥 多图生视频</h2>
+    <label>选择图片(多张)</label>
+    <input type="file" id="vidGenPhoto-file" accept="image/*" multiple onchange="previewImages(this,'vidGenPhoto-preview')">
+    <div id="vidGenPhoto-preview" style="margin:10px 0;display:flex;gap:6px;flex-wrap:wrap"></div>
+    <label>提示词</label>
+    <textarea id="vidGenPhoto-prompt" placeholder="描述视频内容..."></textarea>
+    <button class="btn-primary" id="vidGenPhotoBtn" onclick="doMultiImage2Vid()">生成视频</button>
+    <div id="vidGenPhoto-status"></div>
+    <div id="vidGenPhoto-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 首尾帧 -->
+<div class="modal" id="modal-vidGenFrame">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('vidGenFrame')">← 返回</button>
+    <h2>🖼️➡️🎬 首尾帧</h2>
+    <label>第一张图片</label>
+    <input type="file" id="frame-start-file" accept="image/*" onchange="previewImage(this,'frameStart-preview')">
+    <div id="frameStart-preview" style="margin:6px 0"></div>
+    <label>最后一张图片</label>
+    <input type="file" id="frame-end-file" accept="image/*" onchange="previewImage(this,'frameEnd-preview')">
+    <div id="frameEnd-preview" style="margin:6px 0"></div>
+    <label>提示词</label>
+    <textarea id="frame-prompt" placeholder="描述转换过程..."></textarea>
+    <button class="btn-primary" id="frameBtn" onclick="doFrame2Vid()">生成视频</button>
+    <div id="frame-status"></div>
+    <div id="frame-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 纯文生视频 -->
+<div class="modal" id="modal-videoGen">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('videoGen')">← 返回</button>
+    <h2>🎞️ 纯文生视频</h2>
+    <label>提示词</label>
+    <textarea id="videoGen-prompt" placeholder="描述你想要的视频..."></textarea>
+    <label>时长(秒)</label>
+    <select id="videoGen-dur">
+      <option value="5">5秒</option>
+      <option value="10">10秒</option>
+      <option value="15">15秒</option>
+      <option value="30">30秒</option>
+    </select>
+    <button class="btn-primary" id="videoGenBtn" onclick="doText2Vid()">生成视频</button>
+    <div id="videoGen-status"></div>
+    <div id="videoGen-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<!-- 通用文本生视频 -->
+<div class="modal" id="modal-vidGenText">
+  <div class="modal-content">
+    <button class="btn-back" onclick="closeModal('vidGenText')">← 返回</button>
+    <h2>📹 文字生视频</h2>
+    <label>提示词</label>
+    <textarea id="vidGenText-prompt" placeholder="描述你想要的视频..."></textarea>
+    <label>时长(秒)</label>
+    <select id="vidGenText-dur">
+      <option value="5">5秒</option>
+      <option value="10">10秒</option>
+    </select>
+    <button class="btn-primary" id="vidGenTextBtn" onclick="doTextToVidDirect()">生成视频</button>
+    <div id="vidGenText-status"></div>
+    <div id="vidGenText-result" style="display:none" class="result-area"></div>
+  </div>
+</div>
+
+<script>
+// ============ 全局变量 ============
+const API_BASE = 'https://api.agnes-ai.com/v1';
+let apiKey = '';
+let uploadedFiles = {};
+
+// ============ API Key ============
+function saveApiKey(key) {
+  apiKey = key;
+  try { localStorage.setItem('agnes_api_key', key); } catch(e) {}
+  if (window.setApiKey) window.setApiKey(key);
+}
+function loadApiKey() {
+  try { apiKey = localStorage.getItem('agnes_api_key') || ''; } catch(e) {}
+  if (apiKey) document.getElementById('apiKeyInput').value = apiKey;
+  if (window.getApiKey) apiKey = window.getApiKey() || apiKey;
+}
+loadApiKey();
+
+// ============ 文件处理 ============
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function previewImage(input, previewId) {
+  const container = document.getElementById(previewId);
+  if (input.files && input.files[0]) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      container.innerHTML = `<img src="${e.target.result}" style="max-width:100%;border-radius:10px;max-height:200px;object-fit:contain">`;
+    };
+    reader.readAsDataURL(input.files[0]);
+  }
+}
+
+function previewImages(input, previewId) {
+  const container = document.getElementById(previewId);
+  container.innerHTML = '';
+  if (input.files) {
+    Array.from(input.files).forEach(file => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = document.createElement('img');
+        img.src = e.target.result;
+        img.style.cssText = 'width:60px;height:60px;object-fit:cover;border-radius:6px;margin:2px';
+        container.appendChild(img);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+}
+
+// ============ API 调用 ============
+async function agnesRequest(endpoint, body) {
+  const url = API_BASE + endpoint;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    },
+    body: JSON.stringify(body)
+  });
+  
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`请求失败(${res.status}): ${errText}`);
+  }
+  return await res.json();
+}
+
+async function pollTask(taskId, endpoint, maxRetries = 120) {
+  for (let i = 0; i < maxRetries; i++) {
+    await new Promise(r => setTimeout(r, 3000));
+    const url = API_BASE + endpoint + '?id=' + taskId;
+    const res = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${apiKey}` }
+    });
+    if (!res.ok) continue;
+    const data = await res.json();
+    if (data.status === 'completed' || data.status === 'success') return data;
+    if (data.status === 'failed' || data.status === 'error') throw new Error('任务失败: ' + (data.message || '未知错误'));
+  }
+  throw new Error('超时: 任务未完成');
+}
+
+// ============ 工具函数 ============
+function $(id) { return document.getElementById(id); }
+function showLoading(btnId, msg) {
+  const btn = $(btnId);
+  if (btn) { btn.disabled = true; btn.textContent = msg || '处理中...'; }
+}
+function hideLoading(btnId, origText) {
+  const btn = $(btnId);
+  if (btn) { btn.disabled = false; btn.textContent = origText || '提交'; }
+}
+function showStatus(id, msg, type) {
+  const el = $(id);
+  if (!el) return;
+  el.innerHTML = `<div class="status-msg ${type}">${msg}</div>`;
+}
+function showResult(id, html) {
+  const el = $(id);
+  if (!el) return;
+  el.innerHTML = html;
+  el.style.display = 'block';
+}
+function downloadFile(url, name) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+
+// ============ 模态框 ============
+function openModal(name) { $('modal-' + name).classList.add('active'); }
+function closeModal(name) { $('modal-' + name).classList.remove('active'); }
+
+// ============ 文字生图 ============
+async function doText2Image() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const prompt = $('img-prompt').value.trim();
+  if (!prompt) { alert('请输入提示词'); return; }
+  
+  showLoading('imgGenBtn', '生成中...');
+  $('imgGen-status').innerHTML = '';
+  $('imgGen-result').style.display = 'none';
+  
+  try {
+    const body = {
+      model: $('img-model').value,
+      prompt: prompt,
+      size: $('img-aspect').value === 'auto' ? 'auto' : $('img-aspect').value.replace('x', ':')
+    };
+    
+    const data = await agnesRequest('/images/generations', body);
+    const taskId = data.id || data.task_id;
+    
+    if (taskId) {
+      $('imgGen-status').innerHTML = '<div class="loading">⏳ 生成中，请稍候...</div>';
+      const result = await pollTask(taskId, '/images/results');
+      showResult('imgGen-result', `<img src="${result.url || result.image_url}" onclick="window.open(this.src)">
+        <div style="padding:10px;text-align:center">
+          <a href="${result.url || result.image_url}" download="image.png" style="color:#667eea;text-decoration:none">📥 保存图片</a>
+        </div>`);
+      showStatus('imgGen-status', '✅ 生成完成！', 'success');
+    } else {
+      const img = data.output?.[0]?.url || data.url || data.image_url;
+      if (img) {
+        showResult('imgGen-result', `<img src="${img}" onclick="window.open(this.src)">
+          <div style="padding:10px;text-align:center">
+            <a href="${img}" download="image.png" style="color:#667eea;text-decoration:none">📥 保存</a>
+          </div>`);
+      }
+    }
+  } catch (e) {
+    showStatus('imgGen-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('imgGenBtn', '生成图片');
+  }
+}
+
+// ============ 图生图 ============
+async function doImageEdit() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const fileInput = $('imgEdit-file');
+  const prompt = $('imgEdit-prompt').value.trim();
+  if (!fileInput.files[0]) { alert('请选择图片'); return; }
+  if (!prompt) { alert('请输入提示词'); return; }
+  
+  showLoading('imgEditBtn', '生成中...');
+  $('imgEdit-status').innerHTML = '';
+  $('imgEdit-result').style.display = 'none';
+  
+  try {
+    const base64 = await readAsBase64(fileInput.files[0]);
+    const data = await agnesRequest('/images/variations', {
+      model: $('imgEdit-model').value,
+      image: base64,
+      prompt: prompt
+    });
+    
+    const taskId = data.id || data.task_id;
+    if (taskId) {
+      $('imgEdit-status').innerHTML = '<div class="loading">⏳ 生成中...</div>';
+      const result = await pollTask(taskId, '/images/results');
+      showResult('imgEdit-result', `<img src="${result.url || result.image_url}" onclick="window.open(this.src)">
+        <div style="padding:10px;text-align:center">
+          <a href="${result.url || result.image_url}" download="edited.png" style="color:#667eea;text-decoration:none">📥 保存</a>
+        </div>`);
+      showStatus('imgEdit-status', '✅ 完成！', 'success');
+    }
+  } catch (e) {
+    showStatus('imgEdit-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('imgEditBtn', '生成');
+  }
+}
+
+// ============ 图生视频 ============
+async function doImage2Vid() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const fileInput = $('vidGenCam-file');
+  const prompt = $('vidGenCam-prompt').value.trim();
+  if (!fileInput.files[0]) { alert('请选择图片'); return; }
+  
+  showLoading('vidGenCamBtn', '生成中...');
+  $('vidGenCam-status').innerHTML = '';
+  $('vidGenCam-result').style.display = 'none';
+  
+  try {
+    const base64 = await readAsBase64(fileInput.files[0]);
+    const data = await agnesRequest('/videos/generations', {
+      model: $('vidGenCam-model').value,
+      prompt: prompt,
+      image: base64,
+      duration: parseInt($('vidGenCam-dur').value)
+    });
+    
+    const taskId = data.id || data.task_id;
+    $('vidGenCam-status').innerHTML = '<div class="loading">⏳ 生成中，可能需要几分钟...</div>';
+    const result = await pollTask(taskId, '/videos/results');
+    showResult('vidGenCam-result', `<video src="${result.url || result.video_url}" controls style="max-width:100%;border-radius:12px"></video>
+      <div style="padding:10px;text-align:center">
+        <a href="${result.url || result.video_url}" download="video.mp4" style="color:#667eea;text-decoration:none">📥 保存视频</a>
+      </div>`);
+    showStatus('vidGenCam-status', '✅ 完成！', 'success');
+  } catch (e) {
+    showStatus('vidGenCam-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('vidGenCamBtn', '生成视频');
+  }
+}
+
+// ============ 多图生视频 ============
+async function doMultiImage2Vid() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const fileInput = $('vidGenPhoto-file');
+  const prompt = $('vidGenPhoto-prompt').value.trim();
+  if (!fileInput.files || fileInput.files.length === 0) { alert('请选择图片'); return; }
+  
+  showLoading('vidGenPhotoBtn', '生成中...');
+  $('vidGenPhoto-status').innerHTML = '';
+  $('vidGenPhoto-result').style.display = 'none';
+  
+  try {
+    const images = [];
+    for (const file of fileInput.files) {
+      images.push(await readAsBase64(file));
+    }
+    const data = await agnesRequest('/videos/generations', {
+      model: $('vidGenCam-model').value,
+      prompt: prompt,
+      images: images
+    });
+    
+    const taskId = data.id || data.task_id;
+    $('vidGenPhoto-status').innerHTML = '<div class="loading">⏳ 生成中...</div>';
+    const result = await pollTask(taskId, '/videos/results');
+    showResult('vidGenPhoto-result', `<video src="${result.url || result.video_url}" controls style="max-width:100%;border-radius:12px"></video>`);
+    showStatus('vidGenPhoto-status', '✅ 完成！', 'success');
+  } catch (e) {
+    showStatus('vidGenPhoto-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('vidGenPhotoBtn', '生成视频');
+  }
+}
+
+// ============ 首尾帧 ============
+async function doFrame2Vid() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const startFile = $('frame-start-file').files[0];
+  const endFile = $('frame-end-file').files[0];
+  const prompt = $('frame-prompt').value.trim();
+  if (!startFile || !endFile) { alert('请选择首尾图片'); return; }
+  
+  showLoading('frameBtn', '生成中...');
+  $('frame-status').innerHTML = '';
+  $('frame-result').style.display = 'none';
+  
+  try {
+    const [startBase64, endBase64] = await Promise.all([
+      readAsBase64(startFile),
+      readAsBase64(endFile)
+    ]);
+    const data = await agnesRequest('/videos/generations', {
+      model: $('vidGenCam-model').value,
+      prompt: prompt,
+      first_frame: startBase64,
+      last_frame: endBase64
+    });
+    
+    const taskId = data.id || data.task_id;
+    $('frame-status').innerHTML = '<div class="loading">⏳ 生成中...</div>';
+    const result = await pollTask(taskId, '/videos/results');
+    showResult('frame-result', `<video src="${result.url || result.video_url}" controls style="max-width:100%;border-radius:12px"></video>`);
+    showStatus('frame-status', '✅ 完成！', 'success');
+  } catch (e) {
+    showStatus('frame-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('frameBtn', '生成视频');
+  }
+}
+
+// ============ 纯文生视频 ============
+async function doText2Vid() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const prompt = $('videoGen-prompt').value.trim();
+  if (!prompt) { alert('请输入提示词'); return; }
+  
+  showLoading('videoGenBtn', '生成中...');
+  $('videoGen-status').innerHTML = '';
+  $('videoGen-result').style.display = 'none';
+  
+  try {
+    const data = await agnesRequest('/videos/generations', {
+      model: $('vidGenCam-model').value,
+      prompt: prompt,
+      duration: parseInt($('videoGen-dur').value)
+    });
+    
+    const taskId = data.id || data.task_id;
+    $('videoGen-status').innerHTML = '<div class="loading">⏳ 生成中，可能需要几分钟...</div>';
+    const result = await pollTask(taskId, '/videos/results');
+    showResult('videoGen-result', `<video src="${result.url || result.video_url}" controls style="max-width:100%;border-radius:12px"></video>
+      <div style="padding:10px;text-align:center">
+        <a href="${result.url || result.video_url}" download="video.mp4" style="color:#667eea;text-decoration:none">📥 保存视频</a>
+      </div>`);
+    showStatus('videoGen-status', '✅ 完成！', 'success');
+  } catch (e) {
+    showStatus('videoGen-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('videoGenBtn', '生成视频');
+  }
+}
+
+// ============ 文字生视频（通用） ============
+async function doTextToVidDirect() {
+  if (!apiKey) { alert('请先设置 API Key'); return; }
+  const prompt = $('vidGenText-prompt').value.trim();
+  if (!prompt) { alert('请输入提示词'); return; }
+  
+  showLoading('vidGenTextBtn', '生成中...');
+  $('vidGenText-status').innerHTML = '';
+  $('vidGenText-result').style.display = 'none';
+  
+  try {
+    const data = await agnesRequest('/videos/generations', {
+      model: $('vidGenCam-model').value,
+      prompt: prompt,
+      duration: parseInt($('vidGenText-dur').value)
+    });
+    
+    const taskId = data.id || data.task_id;
+    $('vidGenText-status').innerHTML = '<div class="loading">⏳ 生成中...</div>';
+    const result = await pollTask(taskId, '/videos/results');
+    showResult('vidGenText-result', `<video src="${result.url || result.video_url}" controls style="max-width:100%;border-radius:12px"></video>`);
+    showStatus('vidGenText-status', '✅ 完成！', 'success');
+  } catch (e) {
+    showStatus('vidGenText-status', '❌ ' + e.message, 'error');
+  } finally {
+    hideLoading('vidGenTextBtn', '生成视频');
+  }
+}
+</script>
+</body>
+</html>
